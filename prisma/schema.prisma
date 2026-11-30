@@ -1,0 +1,272 @@
+// Eco backend schema
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VOICE
+  VIDEO
+  FILE
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+}
+
+enum ChatRole {
+  MEMBER
+  ADMIN
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  phone         String?  @unique
+  name          String
+  handle        String?  @unique
+  avatarUrl     String?
+  bio           String?
+  password      String?  // Hashed password (null for OAuth users)
+  isSeller      Boolean  @default(false)
+  business      Boolean  @default(false)
+  verified      Boolean  @default(false)
+  followers     Int      @default(0)
+  following     Int      @default(0)
+  likes         Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  memberships   ChatMember[]
+  messages      Message[]
+  reactions     Reaction[]
+  products      Product[]
+  campaigns     Campaign[]
+  stories       Story[]
+  reels         Reel[]
+  refreshTokens RefreshToken[]
+  ownedContacts   UserContact[] @relation("OwnedContacts")
+  contactOfUsers  UserContact[] @relation("ContactOfUsers")
+  orders          Order[]
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  buyerId         String
+  status          OrderStatus @default(CONFIRMED)
+  totalAmount     Decimal     @db.Decimal(12, 2)
+  currency        String      @default("NGN")
+  shippingAddress String?
+  note            String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  buyer User        @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@index([buyerId, createdAt])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(12, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model UserContact {
+  id            String   @id @default(cuid())
+  ownerId       String
+  contactUserId String
+  contactName   String?
+  phoneNumber   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  owner       User @relation("OwnedContacts", fields: [ownerId], references: [id], onDelete: Cascade)
+  contactUser User @relation("ContactOfUsers", fields: [contactUserId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, contactUserId])
+  @@index([ownerId])
+  @@index([contactUserId])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Chat {
+  id        String   @id @default(cuid())
+  name      String?
+  isGroup   Boolean  @default(false)
+  avatarUrl String?
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members  ChatMember[]
+  messages Message[]
+
+  @@index([updatedAt])
+}
+
+model ChatMember {
+  id         String   @id @default(cuid())
+  chatId     String
+  userId     String
+  role       ChatRole @default(MEMBER)
+  pinned     Boolean  @default(false)
+  muted      Boolean  @default(false)
+  lastReadAt DateTime?
+  joinedAt   DateTime @default(now())
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id          String        @id @default(cuid())
+  chatId      String
+  senderId    String?
+  clientId    String?       @unique
+  type        MessageType   @default(TEXT)
+  text        String?
+  status      MessageStatus @default(SENT)
+  imageUrl    String?
+  voiceUrl    String?
+  durationSec Int?
+  createdAt   DateTime      @default(now())
+
+  chat      Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender    User?      @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  reactions Reaction[]
+
+  @@index([chatId, createdAt])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(12, 2)
+  currency    String   @default("NGN")
+  category    String
+  imageUrl    String?
+  rating      Float    @default(0)
+  reviews     Int      @default(0)
+  stock       Int      @default(0)
+  sellerId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  seller     User        @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+  reels      Reel[]
+
+  @@index([category])
+  @@index([sellerId])
+}
+
+model Campaign {
+  id           String    @id @default(cuid())
+  title        String
+  subtitle     String?
+  tag          String?
+  cta          String?
+  imageUrl     String?
+  active       Boolean   @default(true)
+  budget       Decimal?  @db.Decimal(12, 2)
+  startsAt     DateTime  @default(now())
+  endsAt       DateTime?
+  advertiserId String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  advertiser User? @relation(fields: [advertiserId], references: [id], onDelete: SetNull)
+
+  @@index([active])
+}
+
+model Story {
+  id        String   @id @default(cuid())
+  authorId  String
+  imageUrl  String?
+  caption   String?
+  live      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([authorId])
+}
+
+model Reel {
+  id        String   @id @default(cuid())
+  authorId  String
+  productId String?
+  caption   String?
+  imageUrl  String
+  videoUrl  String?
+  audio     String?
+  likes     Int      @default(0)
+  comments  Int      @default(0)
+  shares    Int      @default(0)
+  createdAt DateTime @default(now())
+
+  author  User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([productId])
+}
