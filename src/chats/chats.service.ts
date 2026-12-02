@@ -418,6 +418,10 @@ export class ChatsService {
         message.type === 'VOICE'
           ? formatDuration(message.durationSec ?? 0)
           : undefined,
+      voiceUrl:
+        message.type === 'VOICE' ? (message.voiceUrl ?? undefined) : undefined,
+      durationSec:
+        message.type === 'VOICE' ? (message.durationSec ?? undefined) : undefined,
       image: message.imageUrl ?? undefined,
       type: message.type.toLowerCase(),
       createdAt: message.createdAt,

@@ -32,9 +32,20 @@ export class UploadController {
       throw new BadRequestException('No file uploaded');
     }
 
-    const allowedTypes = ['audio/m4a', 'audio/mp4', 'audio/aac', 'audio/x-m4a', 'audio/mp3', 'audio/wav'];
+    const allowedTypes = [
+      'audio/m4a',
+      'audio/mp4',
+      'audio/aac',
+      'audio/x-m4a',
+      'audio/mp3',
+      'audio/mpeg',
+      'audio/wav',
+      'audio/webm',
+    ];
     if (!allowedTypes.includes(file.mimetype)) {
-      throw new BadRequestException('Invalid audio format. Use M4A, MP3, or WAV.');
+      throw new BadRequestException(
+        'Invalid audio format. Use M4A, MP3, WAV, or WebM.',
+      );
     }
 
     const maxSize = 10 * 1024 * 1024; // 10MB
@@ -42,7 +53,19 @@ export class UploadController {
       throw new BadRequestException('File too large. Maximum 10MB.');
     }
 
-    const key = `voice/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.m4a`;
+    const extByMime: Record<string, string> = {
+      'audio/m4a': 'm4a',
+      'audio/mp4': 'm4a',
+      'audio/x-m4a': 'm4a',
+      'audio/aac': 'aac',
+      'audio/mp3': 'mp3',
+      'audio/mpeg': 'mp3',
+      'audio/wav': 'wav',
+      'audio/webm': 'webm',
+    };
+    const ext = extByMime[file.mimetype] ?? 'm4a';
+
+    const key = `voice/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     const url = await this.r2.upload(key, file.buffer, file.mimetype, baseUrl);
 

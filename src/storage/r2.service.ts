@@ -25,6 +25,7 @@ function isValidEndpoint(value?: string): value is string {
 export class R2Service implements OnModuleInit {
   private s3: S3Client | null = null;
   private bucket: string;
+  private publicUrl: string | null = null;
 
   constructor(private readonly configService: ConfigService) {}
 
@@ -33,6 +34,11 @@ export class R2Service implements OnModuleInit {
     const endpoint = this.configService.get<string>('R2_ENDPOINT');
     const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID');
     const secretAccessKey = this.configService.get<string>('R2_SECRET_ACCESS_KEY');
+
+    // Public bucket domain (r2.dev subdomain or custom domain). Without it
+    // uploaded files would only be reachable through signed S3 requests.
+    const publicUrl = this.configService.get<string>('R2_PUBLIC_URL');
+    this.publicUrl = publicUrl ? publicUrl.replace(/\/+$/, '') : null;
 
     if (
       isValidEndpoint(endpoint) &&
@@ -75,8 +81,13 @@ export class R2Service implements OnModuleInit {
     });
     await this.s3.send(command);
 
-    // Return public URL (configured via Route53 DNS or direct R2 endpoint)
-    return `https://${this.bucket}.r2.cloudflarestorage.com/${key}`;
+    if (this.publicUrl) {
+      return `${this.publicUrl}/${key}`;
+    }
+
+    // No public domain configured: fall back to a signed URL so playback
+    // still works (the link expires, so set R2_PUBLIC_URL in production).
+    return this.getPresignedUrl(key);
   }
 
   /** Generate a presigned URL for downloading */
